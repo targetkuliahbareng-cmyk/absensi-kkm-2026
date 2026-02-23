@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Sistem Absensi & Hafalan KKM-PPL 2025</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap');
+        
+        body { 
+            font-family: 'Plus Jakarta Sans', sans-serif; 
+            background-color: #070b14; 
+            color: #f1f5f9;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .glass { 
+            background: rgba(17, 24, 39, 0.7); 
+            backdrop-filter: blur(16px); 
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .active-session {
+            background: #10b981 !important;
+            color: white !important;
+            box-shadow: 0 0 20px rgba(16, 185, 129, 0.4);
+        }
+
+        .btn-status { 
+            transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1); 
+            cursor: pointer; 
+        }
+        .btn-status:active { transform: scale(0.85); }
+        ::-webkit-scrollbar { width: 0px; }
+    </style>
+</head>
+<body class="min-h-screen pb-24">
+
+    <nav class="glass sticky top-0 z-50 border-b border-white/5 px-4 py-4">
+        <div class="max-w-4xl mx-auto flex justify-between items-center">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 bg-emerald-600 rounded-xl flex items-center justify-center shadow-lg">
+                    <i class="fas fa-mosque text-white"></i>
+                </div>
+                <div>
+                    <h2 class="font-bold text-sm leading-tight">KKM-PPL <span class="text-emerald-500">2025</span></h2>
+                    <div class="text-[10px] text-slate-500 font-bold flex items-center gap-1 uppercase">
+                        <i id="status-icon" class="fas fa-circle text-red-500"></i> 
+                        <span id="status-text">Menghubungkan...</span>
+                    </div>
+                </div>
+            </div>
+            <button onclick="toggleAdmin()" class="glass px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest border border-white/10">
+                <i class="fas fa-shield-halved mr-1"></i> <span id="role-label">ADMIN</span>
+            </button>
+        </div>
+    </nav>
+
+    <div class="max-w-4xl mx-auto px-4 mt-8">
+        <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-6 mb-8">
+            <div>
+                <h1 class="text-3xl font-black italic uppercase leading-none">ABSENSI <span class="text-slate-600 font-light not-italic">RAMADHAN</span></h1>
+                <p id="current-date" class="text-[10px] text-slate-400 font-bold uppercase mt-2 tracking-widest"></p>
+            </div>
+            <div class="glass p-1.5 rounded-2xl flex gap-1 w-full md:w-auto shadow-2xl">
+                <button id="tab-ashar" onclick="setSession('ashar')" class="active-session flex-1 md:flex-none px-8 py-3 rounded-xl text-[11px] font-black">ASHAR</button>
+                <button id="tab-tarawih" onclick="setSession('tarawih')" class="flex-1 md:flex-none px-8 py-3 rounded-xl text-[11px] font-black text-slate-500">TARAWIH</button>
+            </div>
+        </div>
+
+        <div id="view-trainer" class="space-y-6">
+            <div class="glass p-6 rounded-3xl">
+                <label class="text-[9px] font-black text-slate-500 uppercase tracking-widest mb-4 block">Kelompok Pelatihan</label>
+                <select id="group-select" onchange="renderStudents()" class="w-full bg-slate-900 border border-white/10 text-white p-4 rounded-2xl text-sm font-bold outline-none focus:border-emerald-500">
+                    <option value="">-- PILIH KELOMPOK --</option>
+                    <option value="1">Kel. 1 (Mursal)</option>
+                    <option value="2">Kel. 2 (Haidar)</option>
+                    <option value="3">Kel. 3 (Andre)</option>
+                    <option value="4">Kel. 4 (Ubaid)</option>
+                    <option value="5">Kel. 5 (Faqih)</option>
+                    <option value="6">Kel. 6 (Muhajir)</option>
+                    <option value="7">Kel. 7 (Adel)</option>
+                    <option value="8">Kel. 8 (Ridho)</option>
+                    <option value="9">Kel. 9 (Yusuf)</option>
+                    <option value="10">Kel. 10 (Rafly)</option>
+                    <option value="11">Kel. 11 (Nabila)</option>
+                    <option value="12">Kel. 12 (Azkia)</option>
+                </select>
+            </div>
+            <div id="student-list" class="space-y-3 pb-10"></div>
+            <div id="action-bar" class="hidden">
+                <button onclick="sendWA()" class="w-full bg-emerald-600 py-5 rounded-2xl text-xs font-black flex items-center justify-center gap-3 uppercase tracking-widest shadow-2xl">
+                    <i class="fab fa-whatsapp text-xl"></i> Kirim Laporan
+                </button>
+            </div>
+        </div>
+        <div id="view-admin" class="hidden grid grid-cols-1 md:grid-cols-2 gap-4 pb-20"></div>
+    </div>
+
+    <script>
+        const dataMaster = {
+            "1": { pelatih: "Ust Mursal", siswa: ["Ahmad Nabil Fakhreza", "Bahrul Ulum", "Dwi Badra Irawan", "Fadhiilirsyad Siroojuddin", "Muhammad Akmal Al-Ghiffari", "Muhammad Alfan Irsyadi", "Muhammad Khoiruddin Alfi Syahri", "Moch Raqin Ghassani", "Amri Sabilul Muttaqin", "Nurdaffa Ilbam Asyamie B", "M. Dzaki Nazril M"] },
+            "2": { pelatih: "Ust Haidar", siswa: ["Aisyah Jasmine Maharani", "Enjelina Qurrota A'yuni", "Fayha'atus Sholihah", "Iklillah Deeva Elicia Ardillah", "Rara Ayu Tri Amana", "Tabina Zahra Ramadhani", "Khansa Alea Hanan M", "Nazuah Salsabila", "Rahmawati Khairunnisa"] },
+            "3": { pelatih: "Ust Andre", siswa: ["Adityah Febi Firmansyah", "Moch. Nizam Nasrullah", "Mochammad Syaikhul Islam", "Muhammad Baharuddin", "Muhammad Nazril Habibullah", "Muhammad Nizam Al-Adli", "Muhammad Wafiq Ar-Rasyid", "Muhammad Yazid Ridho Daroini"] },
+            "4": { pelatih: "Ust Ubaid", siswa: ["Rafka Zhafran El Haq", "Muhammad Zidan Rifqy Khoiri", "Abdurrahman Zakir A", "Achmad Nizam Fakhrillah", "Dafiq Azka Ulinnuha", "Dimas Fadhinul Azzam", "Ilham Basyaruddin", "M. Arif Hidayatulloh"] },
+            "5": { pelatih: "Ust Faqih", siswa: ["M. Niko Asyam Taqiy", "Muhammad Naufal Hafizh", "Naufal Ar Rafi Khairuullah", "Prabu Fayyadh", "Rasya Zayyan Atalla Yudho", "Royyan Azka Al Teza", "Dzaki Dzul Hannan", "M. Azka Mubarok A K", "M. Emir Rabbani"] },
+            "6": { pelatih: "Ust Muhajir", siswa: ["M. Farhat Maulana", "M. Fahmi Falih A", "M. Husain Asshidiq Rahmatullah", "Mirza Adi Saputra", "M. Rizki Jundullah", "M. Valda Eka Putra W", "Nasyiruddin Abdillah", "Raja Gumilang Baahir", "Tsaqfan Fauzi"] },
+            "7": { pelatih: "Ustdz Adel", siswa: ["Ahza Danish Febiansyach", "M. David Aprillian Hamdan", "Moch. Nizam Nasrullah", "Mokh. Bakhrul Ulum", "M. Ghavin Noury Rofti", "Syaif Arya Alvio Kuswoyo", "Alifiyah Maisya Najah", "Aqilla Denaya Ayu Lestari", "Aqila Maulidiyah Alamsyah", "Fitria Permatasari", "Amanda Sastrawirasti", "Husnayah Asifah Agustin", "Husna Nabila Fitri", "Mery Salsabilla Firdausi U", "Naura Naqiba Mahira R", "Yasmin Naura Fathimah A", "Damara Setya Budi", "Putri Nabila Sabita", "Aisya Zakiyatunnisa'", "Asyifa Zaniar Zahro", "Dania Rahma", "M. Fatahillah Al Farisi", "M. Syihabuddin Malik", "Maha Zofka", "Zhafira", "Izzulhaq Fhadillah", "Aisya Mughny Shaliha"] },
+            "8": { pelatih: "Ust Ridho", siswa: ["Balqis Jotin Pratiwi", "Dewi Syifaul Qulub", "Farah Naylin Najah", "Kaysya Fira Della", "Michelma Riskylla Asyahira", "Khairunnisa Khansa Salsabila", "Ollifiyah Maisya Najah"] },
+            "9": { pelatih: "Ust Yusuf", siswa: ["Quinsha Fitri AlFajrin", "Tsabita Annisa Aziziah", "Dzakira Pramudita Emery", "Airen Keisyhara Ayu", "Asyifa Rahma Tirta Putri", "Dewi Sakiratuz Zahroh", "Dzakira Melati Gadish W"] },
+            "10": { pelatih: "Ust Rafly", siswa: ["Izzatil Maula Salsabila", "Inessa Fergiana Azra", "Jihan Safila", "Lailatul Azzahra", "Putri Aisyah Finurica", "Rizma Siska Ningsih", "Silva Siti Fatimah"] },
+            "11": { pelatih: "Ustdz Nabila", siswa: ["Fakhriyah Dania Ramadhani", "Eka Malikhatul Arifah", "Imro'atul Isti'adah", "Maulidyah Nuril H", "Niswah Azaliyyah Andiny", "Qonita Alyssia P", "Qonita Nur Azizah"] },
+            "12": { pelatih: "Ust Azkia", siswa: ["Saila Rizkiyah", "Aisya Zakiyatunnisa'", "Aqilla Denaya Ayu Lestari", "Aqila Maulidiyah Alamsyah", "Fitria Permatasari", "Amanda Sastrawirasti", "Husnayah Asifah Agustin", "Husna Nabila Fitri", "Tiffany Farazeta Irawan", "Ainun Hasna Faridah"] }
+        };
+
+        let db, auth;
+        let currentSession = 'ashar';
+        let currentRole = 'trainer';
+        let cloudData = { ashar: {}, tarawih: {}, hafal: {} };
+        let localLocks = {};
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'kkm-ppl-2025-v4';
+
+        function setSession(s) {
+            currentSession = s;
+            document.querySelectorAll('[id^="tab-"]').forEach(btn => {
+                btn.classList.remove('active-session', 'text-white');
+                btn.classList.add('text-slate-500');
+            });
+            document.getElementById(`tab-${s}`).classList.add('active-session', 'text-white');
+            renderStudents();
+            if(currentRole === 'admin') renderAdmin();
+        }
+
+        async function updateStatus(gid, name, status) {
+            if (!auth.currentUser) return;
+            const lockKey = `${currentSession}_${gid}_${name}`;
+            const oldStatus = cloudData[currentSession]?.[gid]?.[name];
+            const newVal = oldStatus === status ? null : status;
+
+            if(!cloudData[currentSession][gid]) cloudData[currentSession][gid] = {};
+            cloudData[currentSession][gid][name] = newVal;
+            localLocks[lockKey] = Date.now();
+            renderStudents();
+
+            try {
+                // JALUR HARUS: /artifacts/{appId}/public/data/{collectionName}
+                const docRef = db.collection('artifacts').doc(appId).collection('public').doc('data').collection('ramadhan').doc('main');
+                let updatePayload = {};
+                updatePayload[`${currentSession}.${gid}.${name}`] = newVal;
+                await docRef.set(updatePayload, { merge: true });
+                setTimeout(() => { delete localLocks[lockKey]; }, 1000);
+            } catch (err) {
+                console.error("Gagal simpan:", err);
+                delete localLocks[lockKey];
+            }
+        }
+
+        async function toggleHafal(name) {
+            if (!auth.currentUser) return;
+            const isHafal = cloudData.hafal[name] || false;
+            cloudData.hafal[name] = !isHafal;
+            renderStudents();
+
+            try {
+                const docRef = db.collection('artifacts').doc(appId).collection('public').doc('data').collection('ramadhan').doc('main');
+                let updatePayload = {};
+                updatePayload[`hafal.${name}`] = !isHafal;
+                await docRef.set(updatePayload, { merge: true });
+            } catch (err) { console.error(err); }
+        }
+
+        function renderStudents() {
+            const gid = document.getElementById('group-select').value;
+            const container = document.getElementById('student-list');
+            const actionBar = document.getElementById('action-bar');
+
+            if(!gid) {
+                container.innerHTML = `<div class="text-center p-20 opacity-20"><i class="fas fa-users-viewfinder text-5xl mb-4"></i><p class="text-xs font-bold uppercase">Pilih kelompok</p></div>`;
+                actionBar.classList.add('hidden');
+                return;
+            }
+
+            actionBar.classList.remove('hidden');
+            const students = dataMaster[gid].siswa;
+            const colors = { 'H':'bg-emerald-500 text-white', 'I':'bg-amber-500 text-white', 'S':'bg-blue-500 text-white', 'A':'bg-red-500 text-white' };
+
+            container.innerHTML = students.map(name => {
+                const status = cloudData[currentSession]?.[gid]?.[name] || null;
+                const isHafal = cloudData.hafal?.[name] || false;
+                const isLocked = localLocks[`${currentSession}_${gid}_${name}`];
+                
+                return `
+                    <div class="glass p-4 rounded-2xl flex items-center justify-between border-white/5 ${isLocked ? 'border-emerald-500/30' : ''}">
+                        <div class="flex items-center gap-3 overflow-hidden">
+                            <button onclick="toggleHafal('${name}')" class="btn-status w-10 h-10 rounded-xl flex items-center justify-center ${isHafal ? 'bg-indigo-600 text-white shadow-lg' : 'bg-slate-900 text-slate-700'}">
+                                <i class="fas ${isHafal ? 'fa-award' : 'fa-book-quran'} text-xs"></i>
+                            </button>
+                            <span class="text-xs font-bold truncate">${name}</span>
+                        </div>
+                        <div class="flex gap-1.5">
+                            ${['H','I','S','A'].map(s => `
+                                <button onclick="updateStatus('${gid}','${name}','${s}')" 
+                                    class="btn-status w-9 h-9 rounded-xl text-[10px] font-black ${status === s ? colors[s] : 'bg-slate-900 text-slate-700'}">
+                                    ${s}
+                                </button>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function toggleAdmin() {
+            if(currentRole === 'trainer') {
+                const pin = prompt("Masukkan PIN Admin:");
+                if(pin === '1234') {
+                    currentRole = 'admin';
+                    document.getElementById('view-trainer').classList.add('hidden');
+                    document.getElementById('view-admin').classList.remove('hidden');
+                    document.getElementById('role-label').innerText = 'KELUAR';
+                    renderAdmin();
+                }
+            } else {
+                currentRole = 'trainer';
+                document.getElementById('view-trainer').classList.remove('hidden');
+                document.getElementById('view-admin').classList.add('hidden');
+                document.getElementById('role-label').innerText = 'ADMIN';
+            }
+        }
+
+        function renderAdmin() {
+            const adminView = document.getElementById('view-admin');
+            adminView.innerHTML = Object.entries(dataMaster).map(([id, info]) => {
+                const groupData = cloudData[currentSession]?.[id] || {};
+                const hadir = Object.values(groupData).filter(v => v === 'H').length;
+                const total = info.siswa.length;
+                const pct = Math.round((hadir/total)*100) || 0;
+
+                return `
+                    <div class="glass p-5 rounded-3xl">
+                        <div class="flex justify-between items-center mb-3">
+                            <h4 class="text-xs font-bold">${info.pelatih}</h4>
+                            <span class="text-xs font-black text-emerald-500">${pct}%</span>
+                        </div>
+                        <div class="w-full bg-slate-900 h-1.5 rounded-full overflow-hidden">
+                            <div class="h-full bg-emerald-500" style="width: ${pct}%"></div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function sendWA() {
+            const gid = document.getElementById('group-select').value;
+            if(!gid) return;
+            const data = dataMaster[gid];
+            const groupRes = cloudData[currentSession][gid] || {};
+            let msg = `*LAPORAN ABSENSI*\n📍 *${data.pelatih}*\nSesi: ${currentSession.toUpperCase()}\n\n`;
+            msg += data.siswa.map((n, i) => `${i+1}. ${n}: *${groupRes[n] || '-'}*`).join('\n');
+            window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+        }
+
+        window.onload = async () => {
+            try {
+                const firebaseConfig = JSON.parse(__firebase_config);
+                firebase.initializeApp(firebaseConfig);
+                db = firebase.firestore();
+                auth = firebase.auth();
+
+                // Langkah 1: Auth dulu
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await auth.signInWithCustomToken(__initial_auth_token);
+                } else {
+                    await auth.signInAnonymously();
+                }
+
+                // Langkah 2: Setup Listener SETELAH Auth sukses
+                auth.onAuthStateChanged(user => {
+                    if (user) {
+                        const docRef = db.collection('artifacts').doc(appId).collection('public').doc('data').collection('ramadhan').doc('main');
+                        
+                        docRef.onSnapshot(snap => {
+                            if (snap.exists) {
+                                const freshData = snap.data();
+                                ['ashar', 'tarawih'].forEach(sess => {
+                                    if(!cloudData[sess]) cloudData[sess] = {};
+                                    const sessData = freshData[sess] || {};
+                                    Object.keys(sessData).forEach(gid => {
+                                        if(!cloudData[sess][gid]) cloudData[sess][gid] = {};
+                                        Object.keys(sessData[gid]).forEach(name => {
+                                            const lockKey = `${sess}_${gid}_${name}`;
+                                            if(!localLocks[lockKey] || (Date.now() - localLocks[lockKey] > 5000)) {
+                                                cloudData[sess][gid][name] = sessData[gid][name];
+                                            }
+                                        });
+                                    });
+                                });
+                                cloudData.hafal = freshData.hafal || {};
+                            } else {
+                                // Inisialisasi dokumen jika belum ada
+                                docRef.set({ ashar:{}, tarawih:{}, hafal:{} }, { merge: true });
+                            }
+
+                            document.getElementById('status-icon').classList.replace('text-red-500', 'text-emerald-500');
+                            document.getElementById('status-text').innerText = 'Online';
+                            renderStudents();
+                            if(currentRole === 'admin') renderAdmin();
+                        }, err => {
+                            console.error("Firestore Error:", err);
+                            document.getElementById('status-text').innerText = 'Permission Error';
+                        });
+                    }
+                });
+
+                document.getElementById('current-date').innerText = new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' });
+            } catch(e) { 
+                console.error("Init Error:", e); 
+            }
+        };
+    </script>
+</body>
+</html>
